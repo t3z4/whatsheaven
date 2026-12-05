@@ -42,7 +42,7 @@ pub fn export_markdown(chat: &Chat, messages: &[Message], exported_at: &str) -> 
     out.push_str(&format!("{exported_at} · {} messages\n\n---\n\n", messages.len()));
     for msg in messages {
         if is_service_row(msg) {
-            out.push_str(&format!("> _{}_\n\n", msg.body));
+            out.push_str(&format!("> _{}_\n\n", body_text(msg)));
         } else {
             let who = msg.sender.as_deref().unwrap_or("Me");
             out.push_str(&format!("**{who}** ({}):\n\n", msg.time));
@@ -70,7 +70,7 @@ pub fn export_text(chat: &Chat, messages: &[Message], exported_at: &str) -> Stri
     out.push_str(&format!("{} · {exported_at} · {} messages\n\n", chat.title, messages.len()));
     for msg in messages {
         if is_service_row(msg) {
-            out.push_str(&format!("--- {} ---\n", msg.body));
+            out.push_str(&format!("--- {} ---\n", body_text(msg)));
         } else {
             let who = msg.sender.as_deref().unwrap_or("Me");
             out.push_str(&format!("[{}] {who}: {}\n", msg.time, body_text(msg)));
@@ -293,6 +293,27 @@ mod tests {
         assert!(txt.contains("--- Messages are end-to-end encrypted ---"), "{txt}");
         assert!(!txt.contains("Me:"), "a senderless notice is not attributed to Me: {txt}");
         assert!(txt.contains("[10:31] Business: 123-456"), "{txt}");
+    }
+
+    /// A deleted official notice exports its placeholder,
+    /// not its original text: the local-only delete path
+    /// marks the row deleted and leaves the body in place,
+    /// so both service branches must read through the same
+    /// `body_text` the participant branch already uses.
+    #[test]
+    fn a_deleted_service_notice_exports_as_the_placeholder() {
+        use core::model::NoticeKind;
+        let chats = demo_chats();
+        let mut notice = Message::mine(32, "the secret notice text", "10:32");
+        notice.kind = MessageKind::Notice(NoticeKind::Encryption);
+        notice.deleted = true;
+        let msgs = vec![notice];
+        let md = export_markdown(&chats[0], &msgs, "2026-11-14");
+        assert!(md.contains("> _[this message was deleted]_"), "{md}");
+        assert!(!md.contains("the secret notice text"), "the deleted body leaked: {md}");
+        let txt = export_text(&chats[0], &msgs, "2026-11-14");
+        assert!(txt.contains("--- [this message was deleted] ---"), "{txt}");
+        assert!(!txt.contains("the secret notice text"), "the deleted body leaked: {txt}");
     }
 
     #[test]
