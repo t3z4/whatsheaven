@@ -70,8 +70,16 @@ impl crate::state::App {
 
     /// Sends a text message to the currently selected live chat,
     /// carrying the reply context when `quoted` is present so the
-    /// quote reaches the wire (extendedText contextInfo).
-    pub(crate) fn send_live_text(&mut self, body: &str, quoted: Option<QuotedRef>) {
+    /// quote reaches the wire (extendedText contextInfo), and the
+    /// mention set the composer picked (empty for most sends), so
+    /// the participants ride the wire as `mentionedJid` and the
+    /// local echo highlights them like any received mention.
+    pub(crate) fn send_live_text(
+        &mut self,
+        body: &str,
+        quoted: Option<QuotedRef>,
+        mentions: &[String],
+    ) {
         let Some(jid) = self
             .session
             .live
@@ -104,6 +112,7 @@ impl crate::state::App {
             chat_jid: jid.clone(),
             send_id: Some(proto_id.clone()),
             body: body.to_owned(),
+            mentions: mentions.to_vec(),
             quoted,
             ephemeral_secs,
         });
@@ -131,6 +140,15 @@ impl crate::state::App {
         // index and the ephemeral index, the same discipline
         // every other push follows.
         self.push_local_message(self.chatlist.selected_chat, now, echo);
+        if !mentions.is_empty() {
+            // The echo's mention set joins the same side table
+            // received messages file into, so the sender's own
+            // bubble highlights its mentions from the first frame
+            // (the backend's upsert will re-file the same set).
+            if let Some(session) = &mut self.session.live {
+                session.message_mentions.insert(echo_app_id, mentions.to_vec());
+            }
+        }
         if let Some(session) = &mut self.session.live {
             // The pending echo is persisted BEFORE the send can
             // resolve: if the app dies mid-send, the archive
@@ -152,6 +170,7 @@ impl crate::state::App {
                 } else {
                     backend::DeliveryState::Failed
                 });
+                archived.mentions = mentions.to_vec();
                 if ephemeral_secs > 0 {
                     archived.expires_at = now + i64::from(ephemeral_secs);
                 }
@@ -630,6 +649,16 @@ impl crate::state::App {
                     chat_jid: jid.clone(),
                     send_id: Some(proto_id.clone()),
                     body: msg.body.clone(),
+                    // The echo's mention set is retained in the
+                    // session's side table (filed at send time and
+                    // by upserts), so a retry carries the same
+                    // mentions as the original send.
+                    mentions: self
+                        .session
+                        .live
+                        .as_ref()
+                        .and_then(|s| s.message_mentions.get(&msg_id).cloned())
+                        .unwrap_or_default(),
                     // The quote context is not retained on the echo
                     // in wire form, so a resent text goes out plain.
                     quoted: None,

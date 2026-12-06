@@ -222,6 +222,7 @@ impl App {
                     reply_to: None,
                     comment_to: None,
                     editing_id: None,
+                    mentions: Vec::new(),
                 },
                 unread_divider: initial_divider,
                 scroll_bottom_requested: false,
@@ -909,6 +910,7 @@ impl App {
             poll_draft: self.conversation.composer.poll_draft.take(),
             location_draft: self.conversation.composer.location_draft.take(),
             event_draft: self.conversation.composer.event_draft.take(),
+            mentions: std::mem::take(&mut self.conversation.composer.mentions),
         };
         self.conversation.composer.staged_chat = None;
         if parked.is_empty() {
@@ -925,6 +927,7 @@ impl App {
             self.conversation.composer.poll_draft = parked.poll_draft;
             self.conversation.composer.location_draft = parked.location_draft;
             self.conversation.composer.event_draft = parked.event_draft;
+            self.conversation.composer.mentions = parked.mentions;
             if !self.conversation.composer.staged.is_empty() {
                 self.conversation.composer.staged_chat = Some(next);
             }

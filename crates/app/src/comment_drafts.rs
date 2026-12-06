@@ -107,6 +107,7 @@ pub(crate) fn load(app: &mut App, v: &serde_json::Value) {
                 poll_draft: None,
                 location_draft: None,
                 event_draft: None,
+                mentions: Vec::new(),
             },
         );
     }
@@ -133,6 +134,7 @@ pub(crate) fn restore_open_target(app: &mut App, selected: u64) {
             && parked.poll_draft.is_none()
             && parked.location_draft.is_none()
             && parked.event_draft.is_none()
+            && parked.mentions.is_empty()
     });
     if only_target {
         if let Some(parked) = app.conversation.composer.chat_parked.remove(&selected) {

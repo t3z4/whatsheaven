@@ -568,6 +568,7 @@ fn send_text_echoes_and_replies_in_the_dm() {
             chat_jid: FAKE_DM_JID.to_owned(),
             send_id: None,
             body: "hello".to_owned(),
+            mentions: Vec::new(),
             quoted: None,
             ephemeral_secs: 0,
         })
@@ -2382,6 +2383,7 @@ fn disconnect_stops_the_fake_run() {
         chat_jid: FAKE_DM_JID.to_owned(),
         send_id: Some("fake-after-disconnect-1".to_owned()),
         body: "after disconnect".to_owned(),
+        mentions: Vec::new(),
         quoted: None,
         ephemeral_secs: 0,
     });
@@ -2413,6 +2415,7 @@ fn deferred_read_receipt_does_not_land_after_shutdown() {
             chat_jid: FAKE_GROUP_JID.to_owned(),
             send_id: Some("fake-bfake-read-1".to_owned()),
             body: "read receipt probe".to_owned(),
+            mentions: Vec::new(),
             quoted: None,
             ephemeral_secs: 0,
         })
@@ -2445,6 +2448,7 @@ fn send_text_echo_carries_the_quoted_message() {
             chat_jid: FAKE_DM_JID.to_owned(),
             send_id: Some("fake-bfake-quote-1".to_owned()),
             body: "replying to you".to_owned(),
+            mentions: Vec::new(),
             quoted: Some(crate::QuotedRef {
                 message_id: "fake-1".to_owned(),
                 sender_jid: Some(FAKE_DM_JID.to_owned()),

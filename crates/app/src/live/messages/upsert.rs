@@ -585,6 +585,14 @@ impl crate::state::App {
         if new_incoming {
             self.session.unread_live.entry(chat_id).or_default().push(live.id.clone());
         }
+        // Whether the message mentions the account holder:
+        // the wire's mentioned JIDs against the account's own
+        // JIDs, device parts aside. Computed once for its two
+        // consumers below: the notification planner (a mention
+        // is the one exception WhatsApp keeps to its rule that
+        // archived chats do not notify) and the chat-list
+        // mention badge, which rides the same arrival.
+        let mentions_me = new_incoming && mentions_include(&live.mentions, &self.own_jids());
         // Queue the OS notification for a genuinely new incoming
         // message; the per-frame drain applies the user's settings
         // (toggles, mute, preview, focus) before firing. History
@@ -611,22 +619,6 @@ impl crate::state::App {
                         .sender_jid
                         .as_deref()
                         .is_some_and(|j| self.session.blocked_chats.contains(&jid_id(j)));
-                // Whether the message mentions the account
-                // holder: the wire's mentioned JIDs against the
-                // account's own JIDs, device parts aside. It is
-                // the one exception WhatsApp keeps to its rule
-                // that archived chats do not notify, so the
-                // planner needs it beside the archived flag
-                // (the keep-archived step above has already run,
-                // so the flag read here is the settled one).
-                let own_jids = self.own_jids();
-                let mentions_me = !own_jids.is_empty()
-                    && live.mentions.iter().any(|mentioned| {
-                        own_jids.iter().any(|own| {
-                            crate::chat_list::strip_device_part(own)
-                                == crate::chat_list::strip_device_part(mentioned)
-                        })
-                    });
                 self.session.pending_notifications.push(crate::notify::NotifyRequest {
                     chat_id,
                     title: chat.title.clone(),
@@ -763,11 +755,25 @@ impl crate::state::App {
             // history payload seeded is already counted by that
             // seed: it files and queues for receipts like any
             // arrival, but the badge must not count it twice
-            if new_incoming && !counted_in_seed {
-                // Saturating: a history seed can carry the
-                // wire's own maximum count, and one more
-                // arrival must not wrap the badge back to zero.
-                chat.unread = chat.unread.saturating_add(1);
+            if new_incoming {
+                if !counted_in_seed {
+                    // Saturating: a history seed can carry the
+                    // wire's own maximum count, and one more
+                    // arrival must not wrap the badge back to zero.
+                    chat.unread = chat.unread.saturating_add(1);
+                }
+                // The mention badge rides the same arrival,
+                // seeded chats included: the seed's count
+                // already holds this message, but the seed
+                // never carried a mention count (the chat
+                // conversion zeroes it), so the badge counts
+                // the message here, once, on its first filing.
+                // Clamped to the unread count: the badge never
+                // names more messages than the unread tail
+                // holds (the core model's invariant).
+                if mentions_me {
+                    chat.mentions = chat.mentions.saturating_add(1).min(chat.unread);
+                }
             }
         }
         // The archive row must carry the badge the mirror now

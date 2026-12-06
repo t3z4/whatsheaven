@@ -186,6 +186,7 @@ fn chat_send_queues_drain_in_order_per_chat() {
             chat_jid: chat.to_owned(),
             send_id: None,
             body: body.to_owned(),
+            mentions: Vec::new(),
             quoted: None,
             ephemeral_secs: 0,
         }
@@ -227,6 +228,7 @@ fn chat_send_queues_close_takes_all_queued_sends() {
             chat_jid: chat.to_owned(),
             send_id: Some(format!("id-{body}")),
             body: body.to_owned(),
+            mentions: Vec::new(),
             quoted: None,
             ephemeral_secs: 0,
         }
@@ -265,6 +267,7 @@ fn fail_queued_sends_emits_one_offline_failure_per_send() {
         chat_jid: "a@x".to_owned(),
         send_id: Some("id-a1".to_owned()),
         body: "hello".to_owned(),
+        mentions: Vec::new(),
         quoted: None,
         ephemeral_secs: 0,
     };
@@ -292,6 +295,7 @@ fn fail_queued_sends_skips_id_less_sends() {
         chat_jid: "a@x".to_owned(),
         send_id: Some("id-a1".to_owned()),
         body: "hello".to_owned(),
+        mentions: Vec::new(),
         quoted: None,
         ephemeral_secs: 0,
     };
@@ -299,6 +303,7 @@ fn fail_queued_sends_skips_id_less_sends() {
         chat_jid: "a@x".to_owned(),
         send_id: None,
         body: "hello again".to_owned(),
+        mentions: Vec::new(),
         quoted: None,
         ephemeral_secs: 0,
     };
@@ -325,6 +330,7 @@ fn fail_queued_sends_emits_nothing_for_id_less_send_alone() {
         chat_jid: "a@x".to_owned(),
         send_id: None,
         body: "hello".to_owned(),
+        mentions: Vec::new(),
         quoted: None,
         ephemeral_secs: 0,
     };

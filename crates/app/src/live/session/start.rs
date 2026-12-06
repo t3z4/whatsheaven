@@ -626,6 +626,14 @@ impl crate::state::App {
         for cmd in poll_secrets {
             self.send_backend(cmd);
         }
+        // The seeded chats' mention badges derive from their
+        // unread tails now that the tails are in the mirror:
+        // the rows were installed with the conversion's zero
+        // (see begin_archive_apply), and the seeding that
+        // files the tails finishes here. When the account's
+        // addresses are not known yet the derivation skips,
+        // and the own-profile landing re-derives instead.
+        self.refresh_mention_badges();
         // The snapshot is fully installed: the formal pending
         // load closes here, which is what releases the held
         // backend events.

@@ -35,6 +35,14 @@ pub enum BackendCommand {
         send_id: Option<String>,
         /// Message body.
         body: String,
+        /// Participants the body mentions (their JIDs, in the
+        /// order their `@<user>` spans first appear in the body):
+        /// the wire carries them as the extended text's
+        /// `context_info.mentioned_jid`, and the body carries the
+        /// matching `@<user>` spans. Empty for a message that
+        /// mentions nobody (the common case, and the only case
+        /// outside group chats).
+        mentions: Vec<String>,
         /// Quote context when this message replies to another.
         quoted: Option<QuotedRef>,
         /// Disappearing-messages timer of the chat, in seconds: the message carries this expiration on the wire. `0`

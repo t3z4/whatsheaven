@@ -8,4 +8,6 @@ mod chat_state;
 mod deletion;
 
 #[cfg(test)]
+mod mention_badge_tests;
+#[cfg(test)]
 mod star_pin_tests;

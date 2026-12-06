@@ -2009,7 +2009,17 @@ impl crate::state::App {
             // An append moves no other row, so the position map
             // learns the new chat's position directly.
             let pos = self.chatlist.chats.len();
-            self.chatlist.chats.push(to_chat(&merged));
+            let mut fresh = to_chat(&merged);
+            // The conversion zeroes the mention badge: a chat
+            // inserted with an unread tail the mirror already
+            // holds (its messages filed before the upsert, or
+            // a history roster entry) derives the badge from
+            // that tail now; arrivals after the insert raise
+            // it one by one (see apply_message_upsert).
+            if let Some(derived) = self.derive_chat_mentions(id, fresh.unread) {
+                fresh.mentions = derived;
+            }
+            self.chatlist.chats.push(fresh);
             if let Some(session) = &mut self.session.live {
                 session.chat_positions.insert(id, pos);
             }

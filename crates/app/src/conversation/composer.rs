@@ -5,6 +5,9 @@
 //! send path.
 
 use super::*;
+use super::composer_mentions::{
+    draft_prefix_at_caret, qr_caret_id, qr_dismissed_id, qr_pending_cursor_id, qr_selected_id,
+};
 
 impl App {
     /// Closes every composer-attached floating surface: the media
@@ -233,6 +236,10 @@ impl App {
                 !crate::live::quick_reply_matches_for(&self.panels.business.quick_replies, frag)
                     .is_empty()
             });
+        // The mention chooser's keyboard gate, the same
+        // discipline for an `@` fragment in a group chat (see
+        // `mention_gate_open` in composer_mentions).
+        let mention_gate_open = self.mention_gate_open(&ctx);
         // A chooser pick last frame left a caret placement
         // behind: apply it to the field's stored state before
         // the field draws, so the caret lands after the
@@ -749,7 +756,7 @@ impl App {
                                                     {
                                                         self.conversation.composer.editing_id =
                                                             None;
-                                                        self.conversation.composer.draft.clear();
+                                                        self.clear_composer_draft();
                                                         let _ = self.persist_settings();
                                                     }
                                                 },
@@ -932,7 +939,7 @@ impl App {
                                             // the draft would end the
                                             // fragment before the
                                             // chooser could read it.
-                                            let edit = if qr_gate_open {
+                                            let edit = if qr_gate_open || mention_gate_open {
                                                 edit.return_key(None::<egui::KeyboardShortcut>)
                                             } else {
                                                 edit
@@ -1021,6 +1028,7 @@ impl App {
                                             }
                                             enter_send = self.settings.enter_sends
                                                 && !qr_gate_open
+                                                && !mention_gate_open
                                                 && response.has_focus()
                                                 && ui.input(|i| {
                                                     i.key_pressed(egui::Key::Enter)
@@ -1366,7 +1374,7 @@ impl App {
                                     // deleted since the reply was
                                     // armed.
                                     let wire_excerpt = quoted.as_ref().map(|q| q.excerpt.clone());
-                                    self.send_live_text(&body, quoted);
+                                    self.send_live_text_from_composer(&body, quoted);
                                     // Attach the quote
                                     // context to the local
                                     // echo; the backend's
@@ -1451,7 +1459,7 @@ impl App {
                                 *engaged = true;
                             }
                             if !comment_send_blocked {
-                                self.conversation.composer.draft.clear();
+                                self.clear_composer_draft();
                                 // The sent draft leaves the
                                 // persisted set with the send, or a
                                 // restart would resurrect it.
@@ -1691,6 +1699,12 @@ impl App {
                 }
             }
         }
+        // The mention chooser (see composer_mentions): the
+        // participant popup for an `@` fragment in a group
+        // chat, drawn after the quick-reply popup; a caret can
+        // sit inside only one of the two fragments at a time,
+        // so the popups never stack.
+        self.draw_mention_chooser(ui, full_rect, t, fmargin);
     }
 }
 
@@ -1719,32 +1733,6 @@ const COMPOSER_PILL_MARGIN_Y: f32 = 12.0;
 /// any other field's in the gate at the top of `draw_composer`.
 pub(crate) fn composer_input_id() -> egui::Id {
     egui::Id::unique("composer_input")
-}
-
-/// Temp-data key for the composer caret (a character index),
-/// written by the field's draw and read by the quick-reply
-/// chooser and its Enter gate.
-fn qr_caret_id() -> egui::Id {
-    egui::Id::unique("qr_caret")
-}
-
-/// Temp-data key for the draft text the quick-reply chooser
-/// was dismissed for (Escape): the chooser stays down for
-/// exactly that draft and reopens when the draft changes.
-fn qr_dismissed_id() -> egui::Id {
-    egui::Id::unique("qr_dismissed_draft")
-}
-
-/// Temp-data key for the chooser's keyboard selection: the
-/// prefix it belongs to and the selected row index.
-fn qr_selected_id() -> egui::Id {
-    egui::Id::unique("qr_selected")
-}
-
-/// Temp-data key for a caret placement a chooser pick asks
-/// the next draw to apply to the field.
-fn qr_pending_cursor_id() -> egui::Id {
-    egui::Id::unique("qr_pending_cursor")
 }
 
 /// The emoticon table for replace-text-with-emoji: the
@@ -1813,21 +1801,6 @@ fn replace_emoticons(text: &str) -> String {
         out.push_str(rest);
     }
     out
-}
-
-/// The draft up to the caret, the text the quick-reply
-/// fragment is read from: a fragment the caret has moved
-/// past is finished, and text after the caret never opens
-/// or extends one. Without a known caret the whole draft
-/// counts.
-fn draft_prefix_at_caret(draft: &str, caret_chars: Option<usize>) -> &str {
-    match caret_chars {
-        Some(n) => {
-            let byte = draft.char_indices().nth(n).map(|(b, _)| b).unwrap_or(draft.len());
-            &draft[..byte]
-        }
-        None => draft,
-    }
 }
 
 /// Why the chat-open autofocus must not run on an open frame:

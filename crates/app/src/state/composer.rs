@@ -12,6 +12,18 @@ pub(crate) struct TextSelection {
     pub(crate) focus: (u64, usize),
 }
 
+/// One participant picked from the composer's mention chooser:
+/// the participant's JID and the body span the pick inserted
+/// (`@<user part>`). A pick attaches at send time only while its
+/// span still stands in the draft, so editing the span away (or
+/// retyping it by hand) drops the mention, matching native
+/// behavior where only a picker choice carries metadata.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct MentionPick {
+    pub(crate) jid: String,
+    pub(crate) span: String,
+}
+
 /// The send-relevant composer attachments of one chat, parked
 /// while another chat is open: staged files and their caption,
 /// the quote and edit targets, and the poll and location drafts.
@@ -28,6 +40,7 @@ pub(crate) struct ParkedComposer {
     pub(crate) poll_draft: Option<PollDraft>,
     pub(crate) location_draft: Option<LocationDraft>,
     pub(crate) event_draft: Option<EventDraft>,
+    pub(crate) mentions: Vec<MentionPick>,
 }
 
 impl ParkedComposer {
@@ -40,6 +53,7 @@ impl ParkedComposer {
             && self.poll_draft.is_none()
             && self.location_draft.is_none()
             && self.event_draft.is_none()
+            && self.mentions.is_empty()
     }
 }
 
@@ -92,6 +106,11 @@ pub(crate) struct ComposerState {
     pub(crate) comment_to: Option<(u64, String, String)>,
     /// The message currently being edited, if any.
     pub(crate) editing_id: Option<u64>,
+    /// Participants picked from the mention chooser for the
+    /// draft in `draft` (see [`MentionPick`]). Consumed at send
+    /// time against the final body; parked per chat with the
+    /// rest of the composer attachments.
+    pub(crate) mentions: Vec<MentionPick>,
 }
 
 /// What a transient notice is doing, so its banner speaks in

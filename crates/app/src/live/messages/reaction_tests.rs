@@ -960,7 +960,7 @@ fn a_send_whose_dispatch_fails_files_no_sending_echo() {
     app.chatlist.selected_chat = chat_id;
     app.session.live.as_mut().unwrap().jids.insert(chat_id, DM_JID.to_owned());
     drop(cmd_rx);
-    app.send_live_text("hello", None);
+    app.send_live_text("hello", None, &[]);
     let mirror = &app.session.live.as_ref().unwrap().messages[&chat_id];
     assert!(
         mirror.iter().all(|(_, m)| m.delivery != Some(Delivery::Sending)),
@@ -983,7 +983,7 @@ fn a_resend_whose_dispatch_fails_keeps_the_echo_failed() {
     app.chatlist.selected_chat = chat_id;
     app.session.live.as_mut().unwrap().jids.insert(chat_id, DM_JID.to_owned());
     drop(cmd_rx);
-    app.send_live_text("hello", None);
+    app.send_live_text("hello", None, &[]);
     let echo_id = app.session.live.as_ref().unwrap().messages[&chat_id]
         .last()
         .map(|(_, m)| m.id)
@@ -1271,7 +1271,7 @@ fn a_text_send_archives_its_pending_echo() {
     let chat_id = jid_id(DM_JID);
     app.chatlist.selected_chat = chat_id;
     app.session.live.as_mut().unwrap().jids.insert(chat_id, DM_JID.to_owned());
-    app.send_live_text("hello", None);
+    app.send_live_text("hello", None, &[]);
     let rows = app.session.live.as_ref().unwrap().store.as_ref().unwrap().messages(DM_JID).unwrap();
     assert_eq!(rows.len(), 1, "the text send's pending echo is archived");
     assert_eq!(rows[0].0.delivery, Some(backend::DeliveryState::Sending));

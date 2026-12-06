@@ -442,6 +442,13 @@ impl crate::state::App {
         {
             let _ = self.persist_settings();
         }
+        // The account's own addresses are the input the
+        // chat-list mention badges derive against: before
+        // this read-back a real session knows none, so every
+        // seeded tail was underivable. The landing makes
+        // them known, so the badges derive now (later
+        // read-backs re-derive against the same addresses).
+        self.refresh_mention_badges();
     }
 
     /// A profile save failed on the server: the panel shows the

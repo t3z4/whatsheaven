@@ -95,6 +95,7 @@ fn disappearing_timer_sets_state_and_stamps_sent_messages() {
             chat_jid: dm.to_owned(),
             send_id: None,
             body: "gone tomorrow".to_owned(),
+            mentions: Vec::new(),
             quoted: None,
             ephemeral_secs: 86_400,
         })

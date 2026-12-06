@@ -234,7 +234,7 @@ pub(super) async fn execute_chat_send(
     cmd: BackendCommand,
 ) {
     match cmd {
-        BackendCommand::SendText { chat_jid, send_id, body, quoted, ephemeral_secs } => {
+        BackendCommand::SendText { chat_jid, send_id, body, mentions, quoted, ephemeral_secs } => {
             let send_id = send_id.unwrap_or_else(crate::mint_message_id);
             // A send to the classic Meta AI chat goes out to
             // the offered bot chat instead (see
@@ -257,7 +257,8 @@ pub(super) async fn execute_chat_send(
                     spawn_cache_warm(client, &jid);
                     let is_group = chat_jid.ends_with("@g.us");
                     let quoted = if retarget.is_some() { None } else { quoted };
-                    let mut message = outgoing_text_message(&body, quoted.as_ref(), &jid);
+                    let mut message =
+                        outgoing_text_message(&body, quoted.as_ref(), &jid, &mentions);
                     stamp_ephemeral(&mut message, ephemeral_secs);
                     // The preview fetch is best-effort by
                     // construction: it returns the message

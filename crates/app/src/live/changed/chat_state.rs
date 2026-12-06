@@ -391,6 +391,65 @@ impl crate::state::App {
         }
     }
 
+    /// The mention badge one chat's unread tail supports,
+    /// derived from the session mirror: among the chat's last
+    /// `unread` incoming rows, the ones whose filed mention
+    /// list names the account holder. `None` while the count
+    /// cannot be known: the account's own addresses are not
+    /// known yet (a real session before its own-profile
+    /// read-back lands), or the mirror holds none of the
+    /// chat's rows. A zero unread is always derivable: the
+    /// tail is empty, so the badge is zero.
+    pub(crate) fn derive_chat_mentions(&self, chat_id: u64, unread: u32) -> Option<u32> {
+        if unread == 0 {
+            return Some(0);
+        }
+        let own = self.own_jids();
+        if own.is_empty() {
+            return None;
+        }
+        let session = self.session.live.as_ref()?;
+        let rows = session.messages.get(&chat_id)?;
+        let mut tail = 0u32;
+        let mut count = 0u32;
+        for (_, m) in rows.iter().rev() {
+            if tail >= unread {
+                break;
+            }
+            if m.is_mine() {
+                continue;
+            }
+            tail += 1;
+            if session
+                .message_mentions
+                .get(&m.id)
+                .is_some_and(|ms| mentions_include(ms, &own))
+            {
+                count += 1;
+            }
+        }
+        Some(count)
+    }
+
+    /// Re-derives every listed chat's mention badge from its
+    /// unread tail. The landing points are the ones where a
+    /// tail becomes derivable or the account's addresses
+    /// become known: the archive install finishing (the
+    /// seeded tails are in the mirror; the chat rows were
+    /// installed with the conversion's zero) and the
+    /// own-profile read-back landing. A chat whose tail
+    /// cannot be derived keeps the badge it carries.
+    pub(crate) fn refresh_mention_badges(&mut self) {
+        let ids: Vec<u64> = self.chatlist.chats.iter().map(|c| c.id).collect();
+        for chat_id in ids {
+            let unread =
+                self.chatlist.chats.iter().find(|c| c.id == chat_id).map_or(0, |c| c.unread);
+            if let Some(derived) = self.derive_chat_mentions(chat_id, unread) {
+                self.mutate_mirror_chat(chat_id, |c| c.mentions = derived);
+            }
+        }
+    }
+
     pub(crate) fn apply_chat_read_changed(&mut self, chat_id: u64, read: bool, unread_count: u32) {
         let unread = if read { 0 } else { unread_count.max(1) };
         // The unread count is the Unread filter's input, so a
@@ -403,7 +462,15 @@ impl crate::state::App {
             .iter()
             .find(|c| c.id == chat_id)
             .is_some_and(|c| c.unread != unread);
-        self.mutate_mirror_chat(chat_id, |c| c.unread = unread);
+        self.mutate_mirror_chat(chat_id, |c| {
+            c.unread = unread;
+            // The mention badge lives and dies with the
+            // unread tail: a read clears it outright, and an
+            // adopted unread count caps it, because the tail
+            // it counts cannot be longer than the count
+            // itself (the core model's invariant).
+            c.mentions = if read { 0 } else { c.mentions.min(unread) };
+        });
         if moved {
             if let Some(session) = &mut self.session.live {
                 session.note_roster_change();
@@ -444,15 +511,20 @@ impl crate::state::App {
         // badge was seeded before this session may never have
         // been opened here, but its rows are on disk).
         let mut known: Vec<(String, i64, bool)> = Vec::new();
+        // The same resolution, protocol ID to numeric ID: the
+        // mention adoption below reads the session's filed
+        // mention lists, which are keyed by numeric ID.
+        let mut pid_numeric: std::collections::HashMap<String, u64> =
+            std::collections::HashMap::new();
         if let Some(session) = &self.session.live {
             if let Some(rows) = session.messages.get(&chat_id) {
                 known = rows
                     .iter()
                     .filter_map(|(ts, m)| {
-                        self.session
-                            .protocol_ids
-                            .get(&m.id)
-                            .map(|pid| (pid.clone(), *ts, m.is_mine()))
+                        self.session.protocol_ids.get(&m.id).map(|pid| {
+                            pid_numeric.insert(pid.clone(), m.id);
+                            (pid.clone(), *ts, m.is_mine())
+                        })
                     })
                     .collect();
             }
@@ -461,7 +533,11 @@ impl crate::state::App {
                     if let Ok(rows) = store.messages(jid) {
                         known = rows
                             .into_iter()
-                            .map(|(m, _flags)| (m.id, m.timestamp, m.from_me))
+                            .map(|(m, _flags)| {
+                                pid_numeric
+                                    .insert(m.id.clone(), message_id(&m.chat_jid, &m.id));
+                                (m.id, m.timestamp, m.from_me)
+                            })
                             .collect();
                     }
                 }
@@ -514,12 +590,39 @@ impl crate::state::App {
             }
         }
         let cleared_count = u32::try_from(cleared.len()).unwrap_or(u32::MAX);
+        // The mention share of what was cleared: the badge
+        // drops by the cleared messages that mention the
+        // account, resolved through the session's filed
+        // mention lists. Counted after the dedupe retain
+        // above, so a redelivered receipt cannot subtract
+        // the same mention twice.
+        let own = self.own_jids();
+        let mentions_cleared = cleared
+            .iter()
+            .filter(|pid| {
+                pid_numeric
+                    .get(pid.as_str())
+                    .and_then(|numeric| {
+                        self.session.live.as_ref().and_then(|s| s.message_mentions.get(numeric))
+                    })
+                    .is_some_and(|ms| mentions_include(ms, &own))
+            })
+            .count();
+        let mentions_cleared = u32::try_from(mentions_cleared).unwrap_or(u32::MAX);
         let old = self.chatlist.chats.iter().find(|c| c.id == chat_id).map_or(0, |c| c.unread);
         let new = old.saturating_sub(cleared_count);
-        if new != old {
-            self.mutate_mirror_chat(chat_id, |c| c.unread = new);
-            if let Some(session) = &mut self.session.live {
-                session.note_roster_change();
+        let old_mentions =
+            self.chatlist.chats.iter().find(|c| c.id == chat_id).map_or(0, |c| c.mentions);
+        let new_mentions = old_mentions.saturating_sub(mentions_cleared);
+        if new != old || new_mentions != old_mentions {
+            self.mutate_mirror_chat(chat_id, |c| {
+                c.unread = new;
+                c.mentions = new_mentions;
+            });
+            if new != old {
+                if let Some(session) = &mut self.session.live {
+                    session.note_roster_change();
+                }
             }
             self.persist_chat_row(chat_id);
         }

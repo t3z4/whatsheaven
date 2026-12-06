@@ -4,6 +4,7 @@
 
 pub(crate) mod anchor;
 mod composer;
+mod composer_mentions;
 mod dock_overlay;
 mod search_panel;
 pub(crate) mod selection;

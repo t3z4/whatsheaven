@@ -2104,7 +2104,7 @@ pub(super) fn try_handle_messages(
             // warm, and the command is fire-and-forget
             // with no answer event in either backend.
         }
-        BackendCommand::SendText { chat_jid, send_id, body, quoted, ephemeral_secs } => {
+        BackendCommand::SendText { chat_jid, send_id, body, mentions, quoted, ephemeral_secs } => {
             ctx.sent_counter += 1;
             // A caller-minted ID is honored exactly, the
             // way the real backend sends under it: the
@@ -2114,6 +2114,10 @@ pub(super) fn try_handle_messages(
             let ts = 1_700_000_300 + i64::try_from(ctx.sent_counter).unwrap_or(0);
             let mut echo =
                 LiveMessage::text(id.clone(), chat_jid.clone(), None, body.clone(), ts, true);
+            // The mention set rides the echo the way the
+            // real backend's wire echo carries it in the
+            // extended text's context info.
+            echo.mentions = mentions;
             if ephemeral_secs > 0 {
                 echo.expires_at = ts + i64::from(ephemeral_secs);
             }

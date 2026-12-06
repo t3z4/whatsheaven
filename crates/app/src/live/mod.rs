@@ -16,6 +16,7 @@ pub(crate) mod comment;
 mod events;
 mod favorites;
 mod media;
+mod mentions;
 mod messages;
 mod profile;
 pub(crate) mod readmarks;
@@ -30,6 +31,7 @@ pub(crate) use business::{
     format_money, label_color, quick_reply_fragment, quick_reply_matches, quick_reply_matches_for,
     recent_sticker_suppressed,
 };
+pub(crate) use mentions::{mention_fragment, mention_matches, mention_send_set, mention_span_for, mentions_include};
 pub(crate) use restriction::{apply_account_restricted, send_failure_message};
 pub(crate) use session::note_window_visibility;
 pub(crate) use session::passkey_link::{
