@@ -217,6 +217,7 @@ impl App {
                     event_draft: None,
                     staged: Vec::new(),
                     staged_caption: String::new(),
+                    doc_preview: None,
                     location_draft: None,
                     reply_to: None,
                     comment_to: None,
@@ -865,6 +866,11 @@ impl App {
         }
         self.conversation.composer.draft =
             self.conversation.composer.chat_drafts.remove(&next).unwrap_or_default();
+        // Leaving the chat dismisses the document preview
+        // screen (WhatsApp leaves its preview the same way);
+        // the staged files themselves park and restore with
+        // the bundle below, back in the composer strip.
+        self.conversation.composer.doc_preview = None;
         // The attachments park as one bundle; a chat with
         // nothing attached leaves no entry behind.
         let parked = ParkedComposer {

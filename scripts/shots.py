@@ -124,6 +124,16 @@ def sha256(path):
     return digest.hexdigest()
 
 
+def write_stage_doc(path):
+    """A deterministic staged document: a fixed header plus fixed
+    filler, exactly 24 KiB, so the preview screen's size line reads
+    the same on every run."""
+    head = b"%PDF-1.4\n% whatNext rig fixture\n"
+    body = bytes((i * 7 + 13) % 251 for i in range(24 * 1024 - len(head)))
+    with open(path, "wb") as fh:
+        fh.write(head + body)
+
+
 def write_stage_png(path):
     """A deterministic staged photo: a flat two-tone card, PNG-encoded
     with zlib level 0 so the bytes are identical on every run."""
@@ -219,7 +229,9 @@ class Rig:
         os.makedirs(home)
         stage_png = os.path.join(tmp, "stage.png")
         write_stage_png(stage_png)
-        args = [a.replace("{stage_png}", stage_png)
+        stage_doc = os.path.join(tmp, "quarterly-report.pdf")
+        write_stage_doc(stage_doc)
+        args = [a.replace("{stage_png}", stage_png).replace("{stage_doc}", stage_doc)
                 for a in scenario.get("args", [])]
         if scenario["mode"] == "demo":
             app_args = ["--demo"] + args

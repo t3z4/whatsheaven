@@ -846,6 +846,9 @@ impl App {
                     self.draw_composer(ui, full_rect, t, now, &mut engaged);
                 }
                 self.draw_scroll_bottom(ui, full_rect, &chat, &scroll_out, t, &mut engaged);
+                // The document preview screen covers the whole
+                // panel while it is open (see attach.rs).
+                self.draw_doc_preview(ui, full_rect, &mut engaged);
                 // Switch fade overlay: bg_chat at fading alpha over
                 // the whole panel; gone (and not repainting) once
                 // the animation completes.

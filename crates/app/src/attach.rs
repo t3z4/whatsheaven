@@ -262,6 +262,7 @@ impl App {
         if paths.is_empty() {
             return;
         }
+        let base = self.conversation.composer.staged.len();
         let mut refused: Vec<String> = Vec::new();
         let mut refused_problems: Vec<String> = Vec::new();
         for path in paths {
@@ -300,6 +301,16 @@ impl App {
         // The stage belongs to the chat it was attached in;
         // `send_staged` refuses to send it anywhere else.
         self.conversation.composer.staged_chat = Some(self.chatlist.selected_chat);
+        // WhatsApp answers a document pick with its preview
+        // screen, not with a strip in the composer: when this
+        // call staged a document, the screen opens on the
+        // first one it added. A photos-only call keeps the
+        // strip and the photo editor, as before.
+        if let Some(index) =
+            crate::doc_preview::first_staged_document(&self.conversation.composer.staged, base)
+        {
+            self.conversation.composer.doc_preview = Some(index);
+        }
     }
 
     /// Sends everything staged, as one media message per file
@@ -339,6 +350,7 @@ impl App {
             }
             self.conversation.composer.staged_caption.clear();
             self.conversation.composer.staged_chat = None;
+            self.conversation.composer.doc_preview = None;
             self.shell.notice = Some(Notice::info(
                 "Those files were attached in a different chat and were not sent.".to_owned(),
             ));
@@ -351,6 +363,7 @@ impl App {
         let staged = std::mem::take(&mut self.conversation.composer.staged);
         let caption = std::mem::take(&mut self.conversation.composer.staged_caption);
         self.conversation.composer.staged_chat = None;
+        self.conversation.composer.doc_preview = None;
         // View-once only makes sense for one photo or video: an
         // album opens one photo at a time by its own rules.
         let single = staged.len() == 1;
@@ -427,6 +440,7 @@ impl App {
         let staged = std::mem::take(&mut self.conversation.composer.staged);
         let caption = std::mem::take(&mut self.conversation.composer.staged_caption);
         self.conversation.composer.staged_chat = None;
+        self.conversation.composer.doc_preview = None;
         let chat_id = self.chatlist.selected_chat;
         let ephemeral_secs = self.ephemeral_secs_of(chat_id);
         // View-once only makes sense for one photo or video: an
@@ -1339,7 +1353,6 @@ mod tests {
         staged_send_summary, staged_size_problem, sweep_stale_pasted_images_in, StagedReadJob,
         MAX_SEND_BYTES,
     };
-
     /// Writes a small temp file for the read tests and returns
     /// its path.
     fn temp_file(name: &str, bytes: &[u8]) -> std::path::PathBuf {

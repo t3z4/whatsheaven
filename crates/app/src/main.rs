@@ -66,6 +66,7 @@ mod debug_ui;
 mod deep_link;
 mod demo_avatars;
 mod desktop_install;
+mod doc_preview;
 mod doodle;
 mod emoji_font;
 mod empty_states;

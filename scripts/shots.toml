@@ -350,6 +350,13 @@ args = ["--screen", "chats", "--select-chat", "1", "--picker", "stickers"]
 notes = "The composer's sticker picker open."
 
 [[scenario]]
+name = "stage-document"
+group = "conversation"
+mode = "demo"
+args = ["--screen", "chats", "--select-chat", "1", "--stage", "{stage_doc}"]
+notes = "The document preview screen the attach flow opens on a document pick: the file's card, name and size over the chat backdrop, the caption pill and the send disc. The rig generates the document (a fixed 24 KiB fixture named quarterly-report.pdf) into the shot's temp dir."
+
+[[scenario]]
 name = "stage-photo"
 group = "conversation"
 mode = "demo"

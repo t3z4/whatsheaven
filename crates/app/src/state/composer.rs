@@ -80,6 +80,15 @@ pub(crate) struct ComposerState {
     /// Caption typed for the staged media (applies to the first
     /// photo of the set, or the document).
     pub(crate) staged_caption: String,
+    /// The document preview screen, when open: WhatsApp's
+    /// full-screen preview the attach flow lands on when a
+    /// document is picked, carrying the staged set, its
+    /// caption field and its send button. `Some(index)` is
+    /// the staged file the screen is showing; the caption and
+    /// the send cover the whole set regardless. Photos alone
+    /// keep the composer strip and the photo editor; a staged
+    /// document opens this screen.
+    pub(crate) doc_preview: Option<usize>,
     /// The location form, when open (attach menu).
     pub(crate) location_draft: Option<LocationDraft>,
     /// Quote context for the next sent message: (id, sender, excerpt).
