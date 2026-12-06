@@ -90,10 +90,10 @@ pub(super) fn receipt_log_keeps_only_the_newest_entries() {
     assert_eq!(log.len(), 32, "the log is capped");
     assert_eq!(
         log.first(),
-        Some(&(ReceiptKind::Delivered, fmt_time(BASE_TS + 8 * 60))),
+        Some(&(ReceiptKind::Delivered, fmt_time(BASE_TS + 8 * 60), None)),
         "the oldest entries drain away"
     );
-    assert_eq!(log.last(), Some(&(ReceiptKind::Delivered, fmt_time(BASE_TS + 39 * 60))));
+    assert_eq!(log.last(), Some(&(ReceiptKind::Delivered, fmt_time(BASE_TS + 39 * 60), None)));
 }
 
 /// The log's size cap drops the oldest histories
