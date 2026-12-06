@@ -241,11 +241,11 @@ fn draw_participant_list(app: &mut crate::state::App, ui: &mut egui::Ui, t: core
 }
 
 /// The new-group flow's second page, the native
-/// construction: the group photo circle, the name field,
-/// the picked participants, and the accent create button
-/// at the panel's bottom right, reporting through
-/// `create`. A failed create keeps the page open with the
-/// error inline (see App::do_create_group).
+/// construction: the group photo circle, the subject field,
+/// and the accent create button at the panel's bottom
+/// right, reporting through `create`. A failed create keeps
+/// the page open with the error inline (see
+/// App::do_create_group).
 pub(crate) fn draw_info_page(
     app: &mut crate::state::App,
     ui: &mut egui::Ui,
@@ -258,10 +258,9 @@ pub(crate) fn draw_info_page(
             *create = true;
         }
         // The content scrolls under the pinned create
-        // button: the photo circle, the subject field, and
-        // one row per participant are taller than a short
-        // panel, and unscrolled they clip with no way to
-        // reach the lower rows.
+        // button, so on a short panel the photo circle and
+        // the subject field stay reachable instead of
+        // clipping under the button.
         egui::ScrollArea::vertical().id_salt("new_group_info").show(ui, |ui| {
             ui.set_width(ui.available_width());
             draw_info_content(app, ui, t);
@@ -384,61 +383,64 @@ fn participant_chip(
     remove
 }
 
+/// WhatsApp's group subject limit, in characters: the
+/// subject field stops taking input there, and its counter
+/// counts down from it.
+pub(crate) const GROUP_SUBJECT_MAX: usize = 100;
+
+/// Truncates a group subject to [`GROUP_SUBJECT_MAX`]
+/// characters, on a character boundary. Applied to the
+/// field's value after every edit, so the draft the create
+/// sends can never carry a longer subject than WhatsApp
+/// accepts.
+pub(crate) fn truncate_subject(value: &mut String) {
+    if value.chars().count() > GROUP_SUBJECT_MAX {
+        *value = value.chars().take(GROUP_SUBJECT_MAX).collect();
+    }
+}
+
+/// The characters a group subject may still take.
+pub(crate) fn subject_remaining(value: &str) -> usize {
+    GROUP_SUBJECT_MAX.saturating_sub(value.chars().count())
+}
+
 /// The group subject field, the native anatomy: frameless
 /// text over a baseline rule instead of a boxed field, the
 /// rule faint at rest and in the accent at full weight
-/// while the field has keyboard focus.
+/// while the field has keyboard focus, and the remaining
+/// character count at the field's right end while the field
+/// is in use (focused, or holding text). Input stops at
+/// WhatsApp's 100-character subject limit.
 fn subject_field(ui: &mut egui::Ui, t: core::theme::Tokens, value: &mut String, hint: &str) {
     let width = ui.available_width();
+    // A subject holding text reserves the counter's slot at
+    // the field's right end, so a near-limit subject never
+    // runs under its own count.
+    let reserve = if value.is_empty() { 0.0 } else { 28.0 };
     let frame = egui::Frame::new().inner_margin(egui::Margin::symmetric(2, 8));
     let shown = frame.show(ui, |ui| {
         ui.add(
             egui::TextEdit::singleline(value)
                 .frame(egui::Frame::NONE)
                 .hint_text(hint)
-                .desired_width((width - 4.0).max(0.0)),
+                .desired_width((width - 4.0 - reserve).max(0.0)),
         )
     });
+    truncate_subject(value);
     let rect = shown.response.rect;
     let y = rect.bottom() + 1.0;
-    let (color, weight) =
-        if shown.inner.has_focus() { (rgb(t.accent), 2.0) } else { (rgb(t.text_faint), 1.0) };
+    let focused = shown.inner.has_focus();
+    let (color, weight) = if focused { (rgb(t.accent), 2.0) } else { (rgb(t.text_faint), 1.0) };
     ui.painter().hline(rect.x_range(), y, egui::Stroke::new(weight, color));
-}
-
-/// One picked participant's row on the group-info page:
-/// the photo (or initials avatar) and the name, display
-/// only. Painted on a fixed-height row rect (a centered
-/// horizontal layout would reserve the whole remaining
-/// height of the page and strand the row in its middle).
-fn participant_row(
-    ui: &mut egui::Ui,
-    t: core::theme::Tokens,
-    contact: &crate::state::NewChatContact,
-    photo: Option<egui::TextureId>,
-) {
-    let (rect, _) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), 48.0), egui::Sense::hover());
-    let center = egui::pos2(rect.left() + 20.0, rect.center().y);
-    if let Some(tex) = photo {
-        crate::widgets::paint_photo_avatar(ui.painter(), center, 20.0, tex);
-    } else {
-        crate::widgets::paint_avatar(
-            ui.painter(),
-            center,
-            20.0,
-            &contact.name,
-            false,
-            super::menus::new_chat_seed(&contact.name, &contact.phone),
+    if focused || !value.is_empty() {
+        ui.painter().text(
+            egui::pos2(rect.right() - 2.0, rect.center().y),
+            egui::Align2::RIGHT_CENTER,
+            subject_remaining(value).to_string(),
+            egui::FontId::proportional(12.0),
+            rgb(t.text_secondary),
         );
     }
-    ui.painter().text(
-        egui::pos2(rect.left() + 52.0, rect.center().y),
-        egui::Align2::LEFT_CENTER,
-        &contact.name,
-        crate::theme::medium(15.0),
-        rgb(t.text_primary),
-    );
 }
 
 /// The group flow's circular accent action button (the
@@ -461,9 +463,12 @@ fn action_button(ui: &mut egui::Ui, t: core::theme::Tokens, icon: crate::icons::
     resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
-/// The group-info page's content: the photo circle, the
-/// subject field, and the picked participants as rows.
-/// Drawn inside the page's scroll area (see draw_info_page).
+/// The group-info page's content: the photo circle and the
+/// subject field, and nothing else: WhatsApp's step carries
+/// no participant listing (the picks are reviewed on the
+/// participants page, and Back returns there with the draft
+/// intact). Drawn inside the page's scroll area (see
+/// draw_info_page).
 fn draw_info_content(app: &mut crate::state::App, ui: &mut egui::Ui, t: core::theme::Tokens) {
     // The photo circle: the group's avatar
     // placeholder with the camera affordance, the
@@ -485,36 +490,41 @@ fn draw_info_content(app: &mut crate::state::App, ui: &mut egui::Ui, t: core::th
     });
     ui.add_space(SP_3);
     subject_field(ui, t, &mut app.panels.groups.create_name, &crate::i18n::t("groups.name_label"));
-    if !app.session.live_mode {
-        ui.add_space(SP_1);
-        ui.label(
-            RichText::new(crate::i18n::t("groups.demo_note")).size(10.0).color(rgb(t.text_faint)),
-        );
-    }
     if let Some(error) = &app.panels.groups.create_error {
         ui.add_space(SP_1);
         ui.label(RichText::new(error.clone()).size(12.0).color(rgb(t.danger)));
     }
-    let count = app.panels.groups.create_participants.len();
-    if count > 0 {
-        ui.add_space(SP_3);
-        let count_label = if count == 1 {
-            crate::i18n::t("groups.participant_one")
-        } else {
-            crate::i18n::tf("groups.participants_count", "count", &count.to_string())
-        };
-        ui.label(RichText::new(count_label).size(12.0).color(rgb(t.text_secondary)));
-        // The picked participants as rows (avatar
-        // and name), the native listing; picking and
-        // unpicking live on the participants page.
-        // (Cloned out of the app first: the photo
-        // resolver needs the app mutably.)
-        let picked = app.panels.groups.create_participants.clone();
-        let photos: Vec<Option<egui::TextureId>> =
-            picked.iter().map(|contact| app.new_chat_contact_photo(ui.ctx(), contact)).collect();
-        for (contact, photo) in picked.iter().zip(photos.iter()) {
-            ui.add_space(SP_1);
-            participant_row(ui, t, contact, *photo);
-        }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The subject cap: a value at the limit keeps every
+    /// character, a longer one truncates to exactly the
+    /// limit, on a character boundary (a multi-byte character
+    /// at the cut is never split).
+    #[test]
+    fn truncate_subject_stops_at_the_limit() {
+        let mut at = "a".repeat(GROUP_SUBJECT_MAX);
+        truncate_subject(&mut at);
+        assert_eq!(at.chars().count(), GROUP_SUBJECT_MAX);
+        let mut over = "a".repeat(GROUP_SUBJECT_MAX + 25);
+        truncate_subject(&mut over);
+        assert_eq!(over.chars().count(), GROUP_SUBJECT_MAX);
+        let mut wide = "é".repeat(GROUP_SUBJECT_MAX + 1);
+        truncate_subject(&mut wide);
+        assert_eq!(wide.chars().count(), GROUP_SUBJECT_MAX);
+        assert!(wide.chars().all(|c| c == 'é'), "no split characters: {wide}");
+    }
+
+    /// The counter counts characters down from the limit and
+    /// never goes negative on an over-limit draft (a pasted
+    /// value the field has not truncated yet).
+    #[test]
+    fn subject_remaining_counts_down_and_floors_at_zero() {
+        assert_eq!(subject_remaining(""), GROUP_SUBJECT_MAX);
+        assert_eq!(subject_remaining("Halo"), GROUP_SUBJECT_MAX - 4);
+        assert_eq!(subject_remaining(&"a".repeat(GROUP_SUBJECT_MAX + 3)), 0);
     }
 }

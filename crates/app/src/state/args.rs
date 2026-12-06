@@ -155,6 +155,14 @@ pub(crate) struct Args {
     /// QA hook (--new-contact): open the unified new-chat
     /// popup on its new-contact form step (screenshots).
     pub(crate) new_contact_form: bool,
+    /// QA hook (--new-group): open the unified new-chat popup
+    /// on the new-group flow's participant picker step
+    /// (screenshots).
+    pub(crate) new_group: bool,
+    /// QA hook (--new-group-info): open the new-group flow on
+    /// its group-info step with one participant picked
+    /// (screenshots).
+    pub(crate) new_group_info: bool,
     /// QA hook (--error-notice): seed a standing Error notice
     /// (screenshots of the error banner and its actions).
     pub(crate) error_notice: bool,
@@ -228,6 +236,8 @@ impl Args {
             privacy_page: None,
             new_chat_open: false,
             new_contact_form: false,
+            new_group: false,
+            new_group_info: false,
             error_notice: false,
             empty_communities: false,
             deep_link: None,
@@ -338,6 +348,12 @@ impl Args {
                 }
                 "--new-contact" => {
                     args.new_contact_form = true;
+                }
+                "--new-group" => {
+                    args.new_group = true;
+                }
+                "--new-group-info" => {
+                    args.new_group_info = true;
                 }
                 "--error-notice" => {
                     args.error_notice = true;

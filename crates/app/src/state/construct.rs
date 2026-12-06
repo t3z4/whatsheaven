@@ -713,6 +713,15 @@ impl App {
             // staged photo.
             app.open_photo_editor(0);
         }
+        if args.new_group_info {
+            // QA hook: the group-info step is screenshotted
+            // with a participant picked (the state the flow
+            // reaches it in), so seed the draft with the
+            // picker's first contact.
+            if let Some(contact) = app.new_chat_contacts().into_iter().next() {
+                app.panels.groups.create_participants = vec![contact];
+            }
+        }
         // macOS delivers links as Apple Events outside any egui
         // pass: the handler wakes the app through this repaint
         // request, so the hidden-window pass drains a queued

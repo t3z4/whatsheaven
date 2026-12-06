@@ -31,7 +31,7 @@ flags = ["--demo", "--live", "--fake-backend", "--fake-linked", "--debug", "--se
 flags = [
     "--screen", "--theme", "--select-chat", "--scroll-to", "--scroll-top",
     "--search", "--chat-search", "--settings-search", "--account-menu",
-    "--header-menu", "--new-chat", "--new-contact", "--lock-prompt",
+    "--header-menu", "--new-chat", "--new-contact", "--new-group", "--new-group-info", "--lock-prompt",
     "--locked-open", "--error-notice", "--empty-communities", "--community",
     "--community-scroll", "--calls-filter", "--calls-picker", "--profile",
     "--verify", "--dock-starred", "--chat-lock", "--disappearing",
@@ -145,6 +145,20 @@ group = "chatlist"
 mode = "demo"
 args = ["--screen", "chats", "--new-contact"]
 notes = "The new-chat popup on its new-contact form step."
+
+[[scenario]]
+name = "group-participants"
+group = "chatlist"
+mode = "demo"
+args = ["--screen", "chats", "--new-group"]
+notes = "The new-group flow on its participant picker step."
+
+[[scenario]]
+name = "group-info"
+group = "chatlist"
+mode = "demo"
+args = ["--screen", "chats", "--new-group-info"]
+notes = "The new-group flow on its group-info step, one participant picked by the hook."
 
 [[scenario]]
 name = "lock-prompt"

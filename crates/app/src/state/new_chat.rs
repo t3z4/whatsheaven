@@ -79,9 +79,16 @@ impl NewChatState {
     /// asked for that form directly.
     pub(crate) fn new(args: &Args) -> Self {
         Self {
-            open: args.new_chat_open || args.new_contact_form,
+            open: args.new_chat_open
+                || args.new_contact_form
+                || args.new_group
+                || args.new_group_info,
             step: if args.new_contact_form {
                 NewChatStep::ContactForm
+            } else if args.new_group_info {
+                NewChatStep::GroupInfo
+            } else if args.new_group {
+                NewChatStep::GroupParticipants
             } else {
                 NewChatStep::Picker
             },
