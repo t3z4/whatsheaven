@@ -36,7 +36,7 @@ pub(super) fn receipt_events_populate_the_message_info_log() {
         message_ids: vec!["mine-1".to_owned(), "mine-2".to_owned()],
         kind: ReceiptKind::Read,
         at: BASE_TS + 1_800,
-        actor: None,
+        actor: Some("6281234567890@s.whatsapp.net".to_owned()),
     })
     .unwrap();
     drain_all(&mut app, &ctx);
@@ -45,16 +45,20 @@ pub(super) fn receipt_events_populate_the_message_info_log() {
     assert_eq!(
         app.session.receipt_log.get(&mid1),
         Some(&vec![
-            (ReceiptKind::Sent, fmt_time(BASE_TS + 600)),
-            (ReceiptKind::Delivered, fmt_time(BASE_TS + 1_200)),
-            (ReceiptKind::Read, fmt_time(BASE_TS + 1_800)),
+            (ReceiptKind::Sent, fmt_time(BASE_TS + 600), None),
+            (ReceiptKind::Delivered, fmt_time(BASE_TS + 1_200), None),
+            (
+                ReceiptKind::Read,
+                fmt_time(BASE_TS + 1_800),
+                Some("6281234567890@s.whatsapp.net".to_owned())
+            ),
         ]),
         "every receipt lands in the log, in order, with its own time"
     );
     let mid2 = message_id(CHAT_JID, "mine-2");
     assert_eq!(
         app.session.receipt_log.get(&mid2),
-        Some(&vec![(ReceiptKind::Read, fmt_time(BASE_TS + 1_800))]),
+        Some(&vec![(ReceiptKind::Read, fmt_time(BASE_TS + 1_800), Some("6281234567890@s.whatsapp.net".to_owned()))]),
         "the shared receipt logs once for the other message too"
     );
     let mine = stored_messages(&app).iter().find(|(_, m)| m.id == mid1).unwrap();
@@ -98,7 +102,7 @@ pub(super) fn receipt_log_keeps_only_the_newest_entries() {
 pub(super) fn receipt_log_cap_drops_oldest_and_keeps_recent() {
     let (mut app, _tx, _ctx, _cmd_rx) = live_app();
     for id in 0..4_100u64 {
-        app.session.receipt_log.insert(id, vec![(ReceiptKind::Read, "09:05".to_owned())]);
+        app.session.receipt_log.insert(id, vec![(ReceiptKind::Read, "09:05".to_owned(), None)]);
         app.session.receipt_log_order.push_back(id);
     }
     app.prune_receipt_log();
@@ -111,7 +115,7 @@ pub(super) fn receipt_log_cap_drops_oldest_and_keeps_recent() {
     // A stale slot in the order queue (a forgotten
     // message) does not stall or corrupt the prune.
     app.session.receipt_log_order.push_front(999_999);
-    app.session.receipt_log.insert(500_000, vec![(ReceiptKind::Read, "09:06".to_owned())]);
+    app.session.receipt_log.insert(500_000, vec![(ReceiptKind::Read, "09:06".to_owned(), None)]);
     app.session.receipt_log_order.push_back(500_000);
     app.prune_receipt_log();
     assert_eq!(app.session.receipt_log.len(), 4_096);

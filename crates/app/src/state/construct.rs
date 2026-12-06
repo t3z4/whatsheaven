@@ -44,6 +44,16 @@ impl App {
             chats.iter().find(|c| c.id == 1).map_or(0, |c| c.unread),
             &conversation,
         );
+        // QA hooks: the reaction pill and the message-info
+        // dock open on the initially open conversation, so a
+        // screenshot can capture them without clicking through.
+        let qa_reaction_target =
+            if args.reaction_picker { conversation.last().map(|m| m.id) } else { None };
+        let qa_info_target = if args.message_info {
+            conversation.iter().rev().find(|m| m.sender.is_none()).map(|m| m.id)
+        } else {
+            None
+        };
         let mut app = Self {
             settings: SettingsState {
                 settings_search: args.settings_search.clone().unwrap_or_default(),
@@ -278,8 +288,11 @@ impl App {
                     synced_sticker_fetching: std::collections::HashSet::new(),
                     synced_sticker_failed: std::collections::HashSet::new(),
                 },
-                message_info_id: None,
-                reaction_picker_id: None,
+                message_info_id: qa_info_target,
+                reaction_picker_id: qa_reaction_target,
+                reaction_picker_anchor: None,
+                reaction_picker_expanded: false,
+                reaction_picker_search: String::new(),
                 scroll_to_message: None,
                 stream_heights: std::collections::HashMap::new(),
                 stream_anchor: None,

@@ -167,7 +167,7 @@ pub(super) fn expiry_prunes_helper_entries_of_the_expired_message_only() {
         let pid = if mid == old_mid { "old-pid" } else { "new-pid" };
         app.session.protocol_ids.insert(mid, pid.to_owned());
         app.session.sender_jids.insert(mid, "6281234567890@s.whatsapp.net".to_owned());
-        app.session.receipt_log.insert(mid, vec![(ReceiptKind::Read, "09:05".to_owned())]);
+        app.session.receipt_log.insert(mid, vec![(ReceiptKind::Read, "09:05".to_owned(), None)]);
         app.conversation.my_reactions.insert(mid, "thumbs-up".to_owned());
         app.conversation.reaction_actors.insert(
             format!("{chat_id}:{mid}"),

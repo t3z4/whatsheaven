@@ -31,7 +31,7 @@ flags = ["--demo", "--live", "--fake-backend", "--fake-linked", "--debug", "--se
 flags = [
     "--screen", "--theme", "--select-chat", "--scroll-to", "--scroll-top",
     "--search", "--chat-search", "--settings-search", "--account-menu",
-    "--header-menu", "--new-chat", "--new-contact", "--lock-prompt",
+    "--header-menu", "--reaction-picker", "--message-info", "--new-chat", "--new-contact", "--lock-prompt",
     "--locked-open", "--error-notice", "--empty-communities", "--community",
     "--community-scroll", "--calls-filter", "--calls-picker", "--profile",
     "--verify", "--dock-starred", "--chat-lock", "--disappearing",
@@ -131,6 +131,20 @@ group = "conversation"
 mode = "demo"
 args = ["--screen", "chats", "--select-chat", "1", "--header-menu"]
 notes = "The conversation header menu open."
+
+[[scenario]]
+name = "reaction-picker"
+group = "conversation"
+mode = "demo"
+args = ["--screen", "chats", "--select-chat", "1", "--reaction-picker"]
+notes = "The reaction pill anchored above the last message of the first demo chat."
+
+[[scenario]]
+name = "message-info"
+group = "conversation"
+mode = "demo"
+args = ["--screen", "chats", "--select-chat", "1", "--message-info"]
+notes = "The message-info dock open on the first demo chat's last own message."
 
 [[scenario]]
 name = "new-chat"

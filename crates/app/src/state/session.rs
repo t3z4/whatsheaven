@@ -207,7 +207,8 @@ pub(crate) struct SessionState {
     /// the in-flight state when a session ends.
     pub(crate) self_read_adopted: std::collections::HashSet<(u64, String)>,
     /// Receipt history per app message ID: (kind, "HH:MM").
-    pub(crate) receipt_log: std::collections::HashMap<u64, Vec<(backend::ReceiptKind, String)>>,
+    pub(crate) receipt_log:
+        std::collections::HashMap<u64, Vec<(backend::ReceiptKind, String, Option<String>)>>,
     /// First-insertion order of `receipt_log`'s keys, so the
     /// log's size cap can drop the oldest histories instead of
     /// clearing the whole map (VRF-05).

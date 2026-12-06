@@ -205,6 +205,18 @@ pub(crate) struct ConversationState {
     pub(crate) message_info_id: Option<u64>,
     /// Message whose reaction picker is open, if any.
     pub(crate) reaction_picker_id: Option<u64>,
+    /// The bubble rect the open reaction picker anchors to:
+    /// captured from the context menu's anchor at open time
+    /// and refreshed by the stream while the picker is open,
+    /// so the pill follows its bubble when the stream scrolls.
+    /// `None` until the target bubble has painted once.
+    pub(crate) reaction_picker_anchor: Option<egui::Rect>,
+    /// Whether the open reaction picker shows its expanded
+    /// full emoji grid (the pill's "+" state) instead of only
+    /// the quick reactions row.
+    pub(crate) reaction_picker_expanded: bool,
+    /// The expanded reaction picker's emoji search text.
+    pub(crate) reaction_picker_search: String,
     /// One-shot request from the Starred page: the message stream
     /// scrolls this message into view on the next draw, then
     /// clears the request.

@@ -629,7 +629,10 @@ impl App {
                             .or_else(|| {
                                 run_items
                                     .iter()
-                                    .find(|m| self.conversation.bubble_menu == Some(m.id))
+                                    .find(|m| {
+                                        self.conversation.bubble_menu == Some(m.id)
+                                            || self.conversation.reaction_picker_id == Some(m.id)
+                                    })
                                     .map(|m| m.id)
                             });
                         if let Some(id) = album_anchor_id {
@@ -1122,6 +1125,7 @@ impl App {
                     // message snapshot.
                     if matches!(action, Some(BubbleAction::ContextMenu(_)))
                         || self.conversation.bubble_menu == Some(msg.id)
+                        || self.conversation.reaction_picker_id == Some(msg.id)
                     {
                         menu_target_painted = true;
                         ui.ctx().data_mut(|d| {

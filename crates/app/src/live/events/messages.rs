@@ -108,7 +108,7 @@ pub(super) fn try_apply(
                     app.session.receipt_log_order.push_back(mid);
                 }
                 let log = app.session.receipt_log.entry(mid).or_default();
-                log.push((kind, fmt_time(at)));
+                log.push((kind, fmt_time(at), actor.clone()));
                 // The receipt log only feeds the message-info popover; keep it bounded.
                 if log.len() > 32 {
                     log.drain(..log.len() - 32);
