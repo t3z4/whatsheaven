@@ -605,6 +605,7 @@ impl App {
             }
             Some(EmptyAction::AddContact) => {
                 self.panels.new_chat.open = true;
+                self.panels.new_chat.form_dirty = false;
                 self.panels.new_chat.step = NewChatStep::ContactForm;
             }
             Some(EmptyAction::InviteFriends) => {

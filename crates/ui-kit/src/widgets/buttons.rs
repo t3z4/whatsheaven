@@ -95,7 +95,7 @@ pub enum Btn {
 /// All screens use this instead of raw `egui::Button` so buttons
 /// never render as unstyled defaults.
 pub fn button(ui: &mut egui::Ui, t: Tokens, label: &str, kind: Btn) -> egui::Response {
-    button_impl(ui, t, label, kind, true)
+    button_impl(ui, t, label, kind, true, None)
 }
 
 /// The width `button` allocates for a label: its text at the
@@ -119,7 +119,23 @@ pub fn button_enabled(
     kind: Btn,
     enabled: bool,
 ) -> egui::Response {
-    button_impl(ui, t, label, kind, enabled)
+    button_impl(ui, t, label, kind, enabled, None)
+}
+
+/// The shared button at a caller-chosen width: a form's
+/// primary action spans its form (the new-contact form's
+/// Save), where the label-width pill would read as a stray
+/// chip. Same paint, states and height as [`button`]; only
+/// the allocated width differs.
+pub fn button_wide(
+    ui: &mut egui::Ui,
+    t: Tokens,
+    label: &str,
+    kind: Btn,
+    enabled: bool,
+    width: f32,
+) -> egui::Response {
+    button_impl(ui, t, label, kind, enabled, Some(width))
 }
 
 fn button_impl(
@@ -128,6 +144,7 @@ fn button_impl(
     label: &str,
     kind: Btn,
     enabled: bool,
+    width: Option<f32>,
 ) -> egui::Response {
     // State fills come from the theme derivations in core
     // (hover_step / pressed_step): hover is one value step from
@@ -183,7 +200,7 @@ fn button_impl(
         .ctx()
         .fonts_mut(|f| f.layout_no_wrap(label.to_owned(), font.clone(), Color32::WHITE).size().x);
     let (rect, response) = ui.allocate_exact_size(
-        Vec2::new(text_w + 28.0, 40.0),
+        Vec2::new(width.unwrap_or(text_w + 28.0), 40.0),
         if enabled { Sense::click() } else { Sense::hover() },
     );
     let hov = if enabled {

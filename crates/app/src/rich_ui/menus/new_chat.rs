@@ -87,14 +87,12 @@ pub(super) fn username_lookup_block(
 
 /// Applies the new-chat panel's gathered outcomes in the
 /// panel's own order: the username lookups, the contact
-/// form's message and save, the dialpad's confirm, then
-/// back and close.
+/// form's save, the dialpad's confirm, then back and close.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn apply_new_chat_outcomes(
     app: &mut App,
     lookup_username: bool,
     retry_username_key: bool,
-    message: bool,
     save: bool,
     dial_start: bool,
     back: bool,
@@ -108,9 +106,6 @@ pub(super) fn apply_new_chat_outcomes(
         if let Some(username) = app.panels.new_chat.username_key_required.clone() {
             app.start_username_lookup(username, true);
         }
-    }
-    if message {
-        app.do_new_contact_message();
     }
     if save {
         app.do_new_contact_save();
@@ -135,6 +130,108 @@ pub(super) fn apply_new_chat_outcomes(
     if close {
         app.close_new_chat();
     }
+}
+
+/// One labeled field of the new-contact form, the native
+/// construction: a small label over a frameless input on a
+/// baseline rule; the label and the rule take the accent
+/// while the input has keyboard focus, and the rule rests
+/// faint at one point. The label's slot is reserved before
+/// the input draws, so its color can answer the input's
+/// focus in the same frame. Returns the input's response
+/// (its `changed` reports the user's typing).
+pub(super) fn labeled_field(
+    ui: &mut egui::Ui,
+    t: core::theme::Tokens,
+    label: &str,
+    value: &mut String,
+    width: f32,
+) -> egui::Response {
+    let (label_rect, _) = ui.allocate_exact_size(Vec2::new(width, 15.0), egui::Sense::hover());
+    let frame = egui::Frame::new().inner_margin(egui::Margin::symmetric(2, 6));
+    let shown = frame.show(ui, |ui| {
+        ui.add(
+            egui::TextEdit::singleline(value)
+                .frame(egui::Frame::NONE)
+                .desired_width((width - 4.0).max(0.0)),
+        )
+    });
+    let resp = shown.inner;
+    let focused = resp.has_focus();
+    ui.painter().text(
+        egui::pos2(label_rect.left() + 2.0, label_rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        label,
+        egui::FontId::proportional(12.0),
+        rgb(if focused { t.accent } else { t.text_secondary }),
+    );
+    let rect = shown.response.rect;
+    let y = rect.bottom() + 1.0;
+    let (color, weight) = if focused { (rgb(t.accent), 2.0) } else { (rgb(t.text_faint), 1.0) };
+    ui.painter().hline(rect.x_range(), y, egui::Stroke::new(weight, color));
+    resp
+}
+
+/// The country list step of the new-contact form: a search
+/// field and one row per country (flag, name, dial code),
+/// the panel's own list grammar. A click records the pick
+/// on the state (and marks the form edited) and reports
+/// through `picked`; the caller returns to the form.
+pub(super) fn country_picker_body(
+    ui: &mut egui::Ui,
+    t: core::theme::Tokens,
+    new_chat: &mut crate::state::NewChatState,
+    picked: &mut bool,
+) {
+    crate::widgets::search_pill(
+        ui,
+        t,
+        egui::Id::unique("new_contact_country_search"),
+        &crate::i18n::t("connect.search_country"),
+        &mut new_chat.country_search,
+    );
+    ui.add_space(SP_2);
+    egui::ScrollArea::vertical().id_salt("new_contact_countries").show(ui, |ui| {
+        for country in crate::countries::COUNTRIES {
+            if !crate::countries::matches(country, &new_chat.country_search) {
+                continue;
+            }
+            let row = crate::widgets::list_row_std(
+                ui,
+                t,
+                ("new_contact_country", country.iso.to_owned()),
+                country.iso == new_chat.form_country_iso,
+                egui::Sense::click(),
+            );
+            ui.painter().text(
+                row.avatar_center(),
+                egui::Align2::CENTER_CENTER,
+                crate::countries::flag_emoji(country.iso),
+                egui::FontId::proportional(22.0),
+                rgb(t.text_primary),
+            );
+            crate::widgets::paint_row_title(
+                ui,
+                &row,
+                country.name,
+                crate::theme::medium(15.0),
+                rgb(t.text_primary),
+                row.rect.width() - 86.0,
+            );
+            ui.painter().text(
+                egui::pos2(row.rect.right() - 16.0, row.rect.center().y),
+                egui::Align2::RIGHT_CENTER,
+                format!("+{}", country.dial),
+                egui::FontId::proportional(14.0),
+                rgb(t.text_secondary),
+            );
+            if row.response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                new_chat.form_country_iso = country.iso.to_owned();
+                new_chat.form_dirty = true;
+                *picked = true;
+            }
+        }
+    });
 }
 
 /// The alphabetical section key for one picker contact:

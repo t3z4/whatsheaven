@@ -33,12 +33,34 @@ pub(crate) struct NewChatState {
     /// New-contact form: the contact's first name (the
     /// display name is derived from it).
     pub(crate) first_name: String,
-    /// New-contact form: the contact's surname.
-    pub(crate) surname: String,
-    /// New-contact form: also save the contact to the
-    /// phone's own address book, not only to the WhatsApp
-    /// contact list.
-    pub(crate) also_save: bool,
+    /// New-contact form: the contact's last name.
+    pub(crate) last_name: String,
+    /// New-contact form: sync the contact to the phone's own
+    /// address book, not only to the WhatsApp contact list
+    /// (the form's "Sync contact to phone" switch).
+    pub(crate) sync_to_phone: bool,
+    /// New-contact form: the ISO code of the country the
+    /// form's Country row has selected. Empty until the form
+    /// first seeds it from the composed number (see
+    /// `form_dirty`); the row falls back to the locale's
+    /// country while it is empty.
+    pub(crate) form_country_iso: String,
+    /// New-contact form: the national number as typed, the
+    /// part after the selected country's dial code. The
+    /// composed international number is derived from the pair
+    /// when the form's Save runs; `phone` stays the composed
+    /// number every other step (the dialpad, the lookups)
+    /// reads.
+    pub(crate) form_phone: String,
+    /// New-contact form: the user has edited the form (typed
+    /// in the national field or picked a country). Until then
+    /// the form re-seeds its country and national split from
+    /// `phone` on every frame, so every entry path (the
+    /// picker's number handoff, the profile panel, the launch
+    /// args) opens the form on the number it was handed.
+    pub(crate) form_dirty: bool,
+    /// The country list step's search text.
+    pub(crate) country_search: String,
     /// The contact save in flight: the number as typed and
     /// the request id the dispatch carried. The save outcome
     /// events carry both back, and only an outcome matching
@@ -91,8 +113,12 @@ impl NewChatState {
             not_found: None,
             error: None,
             first_name: String::new(),
-            surname: String::new(),
-            also_save: true,
+            last_name: String::new(),
+            sync_to_phone: true,
+            form_country_iso: String::new(),
+            form_phone: String::new(),
+            form_dirty: false,
+            country_search: String::new(),
             saving: None,
             save_seq: 0,
             save_error: None,

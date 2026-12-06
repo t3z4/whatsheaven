@@ -177,6 +177,10 @@ pub(crate) enum NewChatStep {
     /// New group, page two: the group photo and name, then
     /// create.
     GroupInfo,
+    /// The new-contact form's country list: the form's
+    /// Country row drills into it, and picking a country (or
+    /// going back) returns to the form.
+    CountryPicker,
 }
 
 /// One row of the new-chat popup's contact list: a person the

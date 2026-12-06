@@ -1105,8 +1105,12 @@ impl crate::state::App {
         self.panels.new_chat.phone.clear();
         self.panels.new_chat.clear_lookup_state();
         self.panels.new_chat.first_name.clear();
-        self.panels.new_chat.surname.clear();
-        self.panels.new_chat.also_save = true;
+        self.panels.new_chat.last_name.clear();
+        self.panels.new_chat.sync_to_phone = true;
+        self.panels.new_chat.form_country_iso.clear();
+        self.panels.new_chat.form_phone.clear();
+        self.panels.new_chat.form_dirty = false;
+        self.panels.new_chat.country_search.clear();
         self.panels.new_chat.saving = None;
         self.panels.new_chat.save_error = None;
     }
@@ -1360,13 +1364,13 @@ impl crate::state::App {
         self.start_new_chat_lookup();
     }
 
-    /// The new-contact form's Save contact action: dispatch
-    /// the save with the names as collected (the full name is
-    /// the first name and surname joined, the pair the
-    /// contact mutation carries). The save's outcome event
-    /// drives what happens next: a landed save continues
-    /// into the number lookup that opens the chat; a failure
-    /// stays in the form with the reason inline.
+    /// The new-contact form's Save action: dispatch the save
+    /// with the names as collected (the full name is the first
+    /// name and last name joined, the pair the contact
+    /// mutation carries). The save's outcome event drives
+    /// what happens next: a landed save continues into the
+    /// number lookup that opens the chat; a failure stays in
+    /// the form with the reason inline.
     pub(crate) fn do_new_contact_save(&mut self) {
         if self.panels.new_chat.saving.is_some() || self.panels.new_chat.checking.is_some() {
             return;
@@ -1381,9 +1385,8 @@ impl crate::state::App {
         if phone.is_empty() {
             return;
         }
-        let surname = self.panels.new_chat.surname.trim();
-        let full_name =
-            if surname.is_empty() { first.clone() } else { format!("{first} {surname}") };
+        let last = self.panels.new_chat.last_name.trim();
+        let full_name = if last.is_empty() { first.clone() } else { format!("{first} {last}") };
         self.panels.new_chat.save_error = None;
         self.panels.new_chat.error = None;
         self.panels.new_chat.not_found = None;
@@ -1393,7 +1396,7 @@ impl crate::state::App {
             phone: phone.clone(),
             full_name,
             first_name: first,
-            save_on_primary: self.panels.new_chat.also_save,
+            save_on_primary: self.panels.new_chat.sync_to_phone,
             request_id,
         }) {
             self.panels.new_chat.saving = Some((phone, request_id));
@@ -1443,6 +1446,75 @@ pub(crate) fn dialpad_press(phone: &mut String, key: &str) {
 /// picker's number-to-form handoff both use.
 pub(crate) fn dialpad_can_submit(phone: &str) -> bool {
     phone.chars().filter(char::is_ascii_digit).count() >= 7
+}
+
+/// Splits an international number into the country its dial
+/// code names and the national remainder, for the new-contact
+/// form's Country row and national field. The match is the
+/// longest dial code in the country table that prefixes the
+/// number's digits; when several countries share that code
+/// (the +1 zone above all), the locale's own country wins if
+/// it is among them, then the zone's main country, then the
+/// table's first. A number no dial
+/// code prefixes (or no digits at all) splits as the locale's
+/// country with every digit national. Pure over the country
+/// table so the split is testable without a frame.
+pub(crate) fn split_international(number: &str) -> (&'static crate::countries::Country, String) {
+    let digits: String = number.chars().filter(char::is_ascii_digit).collect();
+    let mut best: Option<&'static crate::countries::Country> = None;
+    for country in crate::countries::COUNTRIES {
+        if digits.starts_with(country.dial)
+            && best.is_none_or(|b| country.dial.len() > b.dial.len())
+        {
+            best = Some(country);
+        }
+    }
+    let Some(head) = best else {
+        return (crate::countries::default_country(), digits);
+    };
+    let zone: Vec<&'static crate::countries::Country> =
+        crate::countries::COUNTRIES.iter().filter(|c| c.dial == head.dial).collect();
+    let chosen = if zone.len() == 1 {
+        head
+    } else {
+        // A shared zone code names several countries; the
+        // zone's main country (the libphonenumber convention:
+        // +1 is the US, +44 the UK, +7 Russia) reads as the
+        // number's country, the locale's own country wins
+        // when it shares the zone, and the table's first is
+        // the last resort.
+        const ZONE_MAIN: &[(&str, &str)] = &[
+            ("1", "US"),
+            ("7", "RU"),
+            ("39", "IT"),
+            ("44", "GB"),
+            ("47", "NO"),
+            ("61", "AU"),
+            ("358", "FI"),
+        ];
+        let local = crate::countries::default_country();
+        zone.iter()
+            .copied()
+            .find(|c| c.iso == local.iso)
+            .or_else(|| {
+                ZONE_MAIN
+                    .iter()
+                    .find(|(dial, _)| *dial == head.dial)
+                    .and_then(|(_, iso)| zone.iter().copied().find(|c| c.iso == *iso))
+            })
+            .unwrap_or(head)
+    };
+    (chosen, digits[chosen.dial.len()..].to_owned())
+}
+
+/// Whether the new-contact form's Save may run: a first name
+/// and a composed number that passes the same seven-digit
+/// threshold every other number entry in the panel uses. The
+/// native form's disabled-until-valid Save, on the app's own
+/// plausibility rule.
+pub(crate) fn new_contact_can_save(first_name: &str, dial: &str, national: &str) -> bool {
+    !first_name.trim().is_empty()
+        && dialpad_can_submit(&crate::countries::compose_number(dial, national))
 }
 
 /// Filters the new-chat popup's contact list by the search
@@ -2458,6 +2530,48 @@ mod new_chat_tests {
         assert!(!dialpad_can_submit("+12345"));
         assert!(dialpad_can_submit("1234567"));
         assert!(dialpad_can_submit("+62 812-3456"), "formatting does not count, digits do");
+    }
+
+    /// The form's split: the longest dial code that prefixes
+    /// the number names the country, and the rest is the
+    /// national part the form's phone field carries.
+    #[test]
+    fn split_international_names_the_country_and_the_national_part() {
+        let (country, national) = split_international("+62 812-3456-7890");
+        assert_eq!(country.iso, "ID");
+        assert_eq!(national, "81234567890");
+        let (country, national) = split_international("+44 20 7946 0958");
+        assert_eq!(country.iso, "GB");
+        assert_eq!(national, "2079460958");
+        // A shared zone code (+1) still splits; the country is
+        // one of the zone's, and the national part is exact.
+        let (country, national) = split_international("+1 202 555 0123");
+        assert_eq!(country.dial, "1");
+        assert_eq!(national, "2025550123");
+    }
+
+    /// A number no dial code prefixes splits as the locale
+    /// country with every digit national, and an empty number
+    /// splits empty: the form opens on the default country
+    /// with a blank field, never on a guessed one.
+    #[test]
+    fn split_international_falls_back_to_the_locale_country() {
+        let (country, national) = split_international("999999");
+        assert_eq!(country.iso, crate::countries::default_country().iso);
+        assert_eq!(national, "999999");
+        let (_, national) = split_international("");
+        assert_eq!(national, "");
+    }
+
+    /// The form's Save gate: a first name and a composed
+    /// number over the seven-digit threshold, nothing less.
+    #[test]
+    fn new_contact_can_save_needs_a_name_and_a_plausible_number() {
+        assert!(new_contact_can_save("Nadia", "62", "812345678"));
+        assert!(!new_contact_can_save("", "62", "812345678"), "no name, no save");
+        assert!(!new_contact_can_save("  ", "62", "812345678"), "a blank name is no name");
+        assert!(!new_contact_can_save("Nadia", "62", "8123"), "five digits total is too few");
+        assert!(!new_contact_can_save("Nadia", "62", ""), "no number, no save");
     }
 }
 

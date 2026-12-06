@@ -1396,8 +1396,9 @@ MenuChoice::ListPick { .. } => {
         let mut open_dialpad = false;
         let mut open_self = false;
         let mut picked: Option<crate::state::NewChatContact> = None;
-        let mut message = false;
         let mut save = false;
+        let mut open_country = false;
+        let mut country_picked = false;
         let mut dial_start = false;
         let mut lookup_username = false;
         let mut retry_username_key = false;
@@ -1426,6 +1427,9 @@ MenuChoice::ListPick { .. } => {
             }
             crate::state::NewChatStep::GroupInfo => {
                 (crate::shell::panel_key_str("new_chat_group_info"), 3)
+            }
+            crate::state::NewChatStep::CountryPicker => {
+                (crate::shell::panel_key_str("new_chat_country"), 3)
             }
         };
         let panel = self
@@ -1472,6 +1476,9 @@ MenuChoice::ListPick { .. } => {
                             }
                             crate::state::NewChatStep::GroupInfo => {
                                 crate::i18n::t("groups.new_title")
+                            }
+                            crate::state::NewChatStep::CountryPicker => {
+                                crate::i18n::t("chats.select_country")
                             }
                         };
                         ui.label(
@@ -1545,13 +1552,14 @@ MenuChoice::ListPick { .. } => {
                         ),
                         crate::state::NewChatStep::ContactForm => {
                             let width = ui.available_width() + 20.0;
-                            this.new_chat_form_body(
+                            this.new_chat_form_body(ui, t, width, &mut open_country, &mut save);
+                        }
+                        crate::state::NewChatStep::CountryPicker => {
+                            new_chat::country_picker_body(
                                 ui,
                                 t,
-                                width,
-                                &mut back,
-                                &mut message,
-                                &mut save,
+                                &mut this.panels.new_chat,
+                                &mut country_picked,
                             );
                         }
                         crate::state::NewChatStep::Dialpad => {
@@ -1589,7 +1597,21 @@ MenuChoice::ListPick { .. } => {
             if digits.len() >= 7 {
                 self.panels.new_chat.phone = self.panels.new_chat.search.trim().to_owned();
             }
+            // A fresh entry re-seeds the form's country and
+            // national split from the number it was handed.
+            self.panels.new_chat.form_dirty = false;
             self.panels.new_chat.step = crate::state::NewChatStep::ContactForm;
+        }
+        if open_country {
+            self.panels.new_chat.step = crate::state::NewChatStep::CountryPicker;
+        }
+        if country_picked || (back && step == crate::state::NewChatStep::CountryPicker) {
+            // The country list sits over the form, not over
+            // the picker: picking a country and Back both
+            // return to the form, so the generic outcome pass
+            // must not also consume this Back.
+            self.panels.new_chat.step = crate::state::NewChatStep::ContactForm;
+            back = false;
         }
         if open_community {
             self.close_new_chat();
@@ -1620,7 +1642,6 @@ MenuChoice::ListPick { .. } => {
             self,
             lookup_username,
             retry_username_key,
-            message,
             save,
             dial_start,
             back,
@@ -2034,144 +2055,239 @@ MenuChoice::ListPick { .. } => {
             crate::live::dialpad_press(&mut self.panels.new_chat.phone, key);
         }
     }
-    /// The new-chat popup's new-contact form step: the phone
-    /// number, the first name and surname, the also-save-to-
-    /// phone switch, and the Cancel / Message / Save contact
-    /// actions with the reference semantics (Message starts
-    /// the chat saving nothing; Save contact writes the
-    /// contact first and then opens the chat). Lookup and
-    /// save outcomes show inline, as the by-number dialog
-    /// showed them.
+    /// The new-chat popup's new-contact form step, the native
+    /// construction: no intro paragraph; the labeled fields
+    /// in WhatsApp's order (First name, Last name, the Country
+    /// selector row, the Phone field the selected dial code
+    /// leads), the "Sync contact to phone" switch, and the
+    /// one Save action spanning the form's width at the
+    /// panel's bottom, disabled until the form can save.
+    /// Messaging an unsaved number is not a form action: it
+    /// lives on the panel's dialpad step, as in WhatsApp.
+    /// Lookup and save outcomes show inline under the fields.
+    /// The form edits the country and national parts; Save
+    /// composes them into the shared `phone` the save action
+    /// reads.
     fn new_chat_form_body(
         &mut self,
         ui: &mut egui::Ui,
         t: core::theme::Tokens,
         width: f32,
-        back: &mut bool,
-        message: &mut bool,
+        open_country: &mut bool,
         save: &mut bool,
     ) {
-        ui.label(
-            RichText::new(crate::i18n::t("chats.new_contact_intro"))
-                .size(13.0)
-                .color(rgb(t.text_secondary)),
-        );
-        ui.add_space(SP_2);
+        // Until the user edits the form, its country and
+        // national split re-seeds from the composed number on
+        // every frame, so every entry path (the picker's
+        // number handoff, the profile panel, the launch args)
+        // opens the form on the number it was handed.
+        if !self.panels.new_chat.form_dirty {
+            let (country, national) = crate::live::split_international(&self.panels.new_chat.phone);
+            self.panels.new_chat.form_country_iso = country.iso.to_owned();
+            self.panels.new_chat.form_phone = national;
+        }
+        let country = crate::countries::by_iso(&self.panels.new_chat.form_country_iso)
+            .unwrap_or_else(crate::countries::default_country);
         let busy = self.panels.new_chat.checking.is_some() || self.panels.new_chat.saving.is_some();
-        // Field widths follow the popup's (possibly
-        // window-clamped) width: the phone field spans the
-        // content, the name pair splits what remains.
-        let phone_w = width - 20.0;
-        let name_w = (phone_w - 8.0) / 2.0;
-        ui.add_enabled_ui(!busy, |ui| {
-            crate::widgets::text_field(
-                ui,
-                t,
-                &mut self.panels.new_chat.phone,
-                "+62 812 3456 7890",
-                phone_w,
-            );
-            ui.add_space(SP_1_5);
-            ui.horizontal(|ui| {
-                crate::widgets::text_field(
-                    ui,
-                    t,
-                    &mut self.panels.new_chat.first_name,
-                    &crate::i18n::t("chats.first_name"),
-                    name_w,
+        let field_w = width - 20.0;
+        // The Save is laid out first (bottom-up) so it pins
+        // to the panel's bottom, the group pages' footer
+        // scheme; the fields fill the space above it.
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
+            let can_save = !busy
+                && crate::live::new_contact_can_save(
+                    &self.panels.new_chat.first_name,
+                    country.dial,
+                    &self.panels.new_chat.form_phone,
                 );
-                crate::widgets::text_field(
-                    ui,
-                    t,
-                    &mut self.panels.new_chat.surname,
-                    &crate::i18n::t("chats.surname"),
-                    name_w,
-                );
-            });
-            ui.add_space(SP_1);
-            if crate::widgets::checkbox_row(
+            if crate::widgets::button_wide(
                 ui,
                 t,
-                self.panels.new_chat.also_save,
-                &crate::i18n::t("chats.also_save_phone"),
-            ) {
-                self.panels.new_chat.also_save = !self.panels.new_chat.also_save;
-            }
-        });
-        if self.panels.new_chat.saving.is_some() {
-            ui.add_space(SP_1);
-            crate::widgets::loading_row(
-                ui,
-                &crate::i18n::t("chats.saving_contact"),
-                14.0,
-                t.text_secondary,
-            );
-        }
-        if self.panels.new_chat.checking.is_some() {
-            ui.add_space(SP_1);
-            crate::widgets::loading_row(
-                ui,
-                &crate::i18n::t("chats.checking_number"),
-                14.0,
-                t.text_secondary,
-            );
-        }
-        if let Some(phone) = &self.panels.new_chat.not_found {
-            ui.add_space(SP_1);
-            ui.label(
-                RichText::new(crate::i18n::tf("chats.not_on_whatsapp", "phone", phone))
-                    .size(12.0)
-                    .color(rgb(t.text_secondary)),
-            );
-        }
-        if let Some(error) = &self.panels.new_chat.error {
-            ui.add_space(SP_1);
-            ui.label(RichText::new(error.clone()).size(12.0).color(rgb(t.danger)));
-        }
-        if let Some(error) = &self.panels.new_chat.save_error {
-            ui.add_space(SP_1);
-            ui.label(RichText::new(error.clone()).size(12.0).color(rgb(t.danger)));
-        }
-        ui.add_space(SP_2);
-        ui.horizontal(|ui| {
-            if crate::widgets::button(
-                ui,
-                t,
-                &crate::i18n::t("common.cancel"),
-                crate::widgets::Btn::Secondary,
+                &crate::i18n::t("common.save"),
+                crate::widgets::Btn::Primary,
+                can_save,
+                field_w,
             )
             .clicked()
             {
-                *back = true;
+                self.panels.new_chat.phone = crate::countries::compose_number(
+                    country.dial,
+                    &self.panels.new_chat.form_phone,
+                );
+                *save = true;
             }
-            if self.session.live_mode {
-                let can_act = !busy && !self.panels.new_chat.phone.trim().is_empty();
-                ui.add_enabled_ui(can_act, |ui| {
-                    if crate::widgets::button(
+            ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui| {
+                ui.set_width(field_w);
+                ui.add_enabled_ui(!busy, |ui| {
+                    new_chat::labeled_field(
                         ui,
                         t,
-                        &crate::i18n::t("common.message"),
-                        crate::widgets::Btn::Primary,
-                    )
-                    .clicked()
-                    {
-                        *message = true;
-                    }
-                });
-                let can_save = can_act && !self.panels.new_chat.first_name.trim().is_empty();
-                ui.add_enabled_ui(can_save, |ui| {
-                    if crate::widgets::button(
+                        &crate::i18n::t("chats.first_name"),
+                        &mut self.panels.new_chat.first_name,
+                        field_w,
+                    );
+                    ui.add_space(SP_2);
+                    new_chat::labeled_field(
                         ui,
                         t,
-                        &crate::i18n::t("chats.save_contact"),
-                        crate::widgets::Btn::Secondary,
-                    )
-                    .clicked()
-                    {
-                        *save = true;
+                        &crate::i18n::t("chats.last_name"),
+                        &mut self.panels.new_chat.last_name,
+                        field_w,
+                    );
+                    ui.add_space(SP_2);
+                    // Country: the label over a selector row
+                    // (flag, name, the dial code and a
+                    // chevron) on the fields' baseline rule;
+                    // the row drills into the country list.
+                    let (label_rect, _) =
+                        ui.allocate_exact_size(Vec2::new(field_w, 15.0), egui::Sense::hover());
+                    ui.painter().text(
+                        egui::pos2(label_rect.left() + 2.0, label_rect.center().y),
+                        egui::Align2::LEFT_CENTER,
+                        crate::i18n::t("chats.country"),
+                        egui::FontId::proportional(12.0),
+                        rgb(t.text_secondary),
+                    );
+                    let (row_rect, row_resp) =
+                        ui.allocate_exact_size(Vec2::new(field_w, 38.0), egui::Sense::click());
+                    ui.painter().text(
+                        egui::pos2(row_rect.left() + 2.0, row_rect.center().y),
+                        egui::Align2::LEFT_CENTER,
+                        crate::countries::flag_emoji(country.iso),
+                        egui::FontId::proportional(20.0),
+                        rgb(t.text_primary),
+                    );
+                    ui.painter().text(
+                        egui::pos2(row_rect.left() + 36.0, row_rect.center().y),
+                        egui::Align2::LEFT_CENTER,
+                        country.name,
+                        crate::theme::medium(15.0),
+                        rgb(t.text_primary),
+                    );
+                    crate::icons::draw(
+                        ui.painter(),
+                        crate::icons::Icon::ChevronDown,
+                        egui::pos2(row_rect.right() - 10.0, row_rect.center().y),
+                        crate::icons::SIZE_MENU,
+                        rgb(t.text_secondary),
+                        rgb(t.bg_panel),
+                    );
+                    ui.painter().text(
+                        egui::pos2(row_rect.right() - 36.0, row_rect.center().y),
+                        egui::Align2::RIGHT_CENTER,
+                        format!("+{}", country.dial),
+                        egui::FontId::proportional(14.0),
+                        rgb(t.text_secondary),
+                    );
+                    ui.painter().hline(
+                        row_rect.x_range(),
+                        row_rect.bottom() + 1.0,
+                        egui::Stroke::new(1.0, rgb(t.text_faint)),
+                    );
+                    if row_resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                        *open_country = true;
                     }
+                    ui.add_space(SP_2);
+                    // Phone: the label over the dial code as a
+                    // fixed prefix and the national input, on
+                    // the same baseline rule as the name
+                    // fields.
+                    let (label_rect, _) =
+                        ui.allocate_exact_size(Vec2::new(field_w, 15.0), egui::Sense::hover());
+                    let prefix = format!("+{}", country.dial);
+                    let prefix_w = ui.ctx().fonts_mut(|f| {
+                        f.layout_no_wrap(
+                            prefix.clone(),
+                            egui::FontId::proportional(15.0),
+                            egui::Color32::WHITE,
+                        )
+                        .size()
+                        .x
+                    });
+                    let frame = egui::Frame::new().inner_margin(egui::Margin::symmetric(2, 6));
+                    let shown = frame.show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new(&prefix)
+                                    .font(egui::FontId::proportional(15.0))
+                                    .color(rgb(t.text_primary)),
+                            );
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.panels.new_chat.form_phone)
+                                    .frame(egui::Frame::NONE)
+                                    .desired_width((field_w - prefix_w - 16.0).max(0.0)),
+                            )
+                        })
+                        .inner
+                    });
+                    let focused = shown.inner.has_focus();
+                    ui.painter().text(
+                        egui::pos2(label_rect.left() + 2.0, label_rect.center().y),
+                        egui::Align2::LEFT_CENTER,
+                        crate::i18n::t("chats.phone"),
+                        egui::FontId::proportional(12.0),
+                        rgb(if focused { t.accent } else { t.text_secondary }),
+                    );
+                    let rect = shown.response.rect;
+                    let (color, weight) =
+                        if focused { (rgb(t.accent), 2.0) } else { (rgb(t.text_faint), 1.0) };
+                    ui.painter().hline(
+                        rect.x_range(),
+                        rect.bottom() + 1.0,
+                        egui::Stroke::new(weight, color),
+                    );
+                    if shown.inner.changed() {
+                        self.panels.new_chat.form_dirty = true;
+                    }
+                    ui.add_space(SP_2);
+                    // The sync switch: the label at the left,
+                    // the switch at the right edge.
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(crate::i18n::t("chats.sync_contact_to_phone"))
+                                .font(egui::FontId::proportional(15.0))
+                                .color(rgb(t.text_primary)),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            crate::widgets::switch(ui, &mut self.panels.new_chat.sync_to_phone, t);
+                        });
+                    });
                 });
-            }
+                if self.panels.new_chat.saving.is_some() {
+                    ui.add_space(SP_1);
+                    crate::widgets::loading_row(
+                        ui,
+                        &crate::i18n::t("chats.saving_contact"),
+                        14.0,
+                        t.text_secondary,
+                    );
+                }
+                if self.panels.new_chat.checking.is_some() {
+                    ui.add_space(SP_1);
+                    crate::widgets::loading_row(
+                        ui,
+                        &crate::i18n::t("chats.checking_number"),
+                        14.0,
+                        t.text_secondary,
+                    );
+                }
+                if let Some(phone) = &self.panels.new_chat.not_found {
+                    ui.add_space(SP_1);
+                    ui.label(
+                        RichText::new(crate::i18n::tf("chats.not_on_whatsapp", "phone", phone))
+                            .size(12.0)
+                            .color(rgb(t.text_secondary)),
+                    );
+                }
+                if let Some(error) = &self.panels.new_chat.error {
+                    ui.add_space(SP_1);
+                    ui.label(RichText::new(error.clone()).size(12.0).color(rgb(t.danger)));
+                }
+                if let Some(error) = &self.panels.new_chat.save_error {
+                    ui.add_space(SP_1);
+                    ui.label(RichText::new(error.clone()).size(12.0).color(rgb(t.danger)));
+                }
+            });
         });
     }
 }

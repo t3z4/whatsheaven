@@ -1767,8 +1767,9 @@ impl App {
                 .map(|jid| self.contact_phone_form(jid))
                 .unwrap_or_default();
             self.panels.new_chat.first_name = chat.title.clone();
-            self.panels.new_chat.surname = String::new();
+            self.panels.new_chat.last_name = String::new();
             self.panels.new_chat.phone = number;
+            self.panels.new_chat.form_dirty = false;
             self.panels.new_chat.save_error = None;
             self.panels.new_chat.error = None;
             self.panels.new_chat.not_found = None;

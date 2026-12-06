@@ -354,8 +354,8 @@ pub(super) fn new_contact_save_dispatches_then_saved_opens_the_chat() {
     app.panels.new_chat.step = crate::state::NewChatStep::ContactForm;
     app.panels.new_chat.phone = "+1 (000) 000-0099".to_owned();
     app.panels.new_chat.first_name = "Nadia".to_owned();
-    app.panels.new_chat.surname = "Rahman".to_owned();
-    app.panels.new_chat.also_save = true;
+    app.panels.new_chat.last_name = "Rahman".to_owned();
+    app.panels.new_chat.sync_to_phone = true;
     app.do_new_contact_save();
     match cmd_rx.try_recv() {
         Ok(BackendCommand::SaveContact {
@@ -400,8 +400,8 @@ pub(super) fn a_contact_save_on_a_dead_run_releases_its_flag_at_the_boundary() {
     app.panels.new_chat.step = crate::state::NewChatStep::ContactForm;
     app.panels.new_chat.phone = "+1 (000) 000-0099".to_owned();
     app.panels.new_chat.first_name = "Nadia".to_owned();
-    app.panels.new_chat.surname = "Rahman".to_owned();
-    app.panels.new_chat.also_save = true;
+    app.panels.new_chat.last_name = "Rahman".to_owned();
+    app.panels.new_chat.sync_to_phone = true;
     app.do_new_contact_save();
     assert_eq!(
         app.panels.new_chat.saving,
